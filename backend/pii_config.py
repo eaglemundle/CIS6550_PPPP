@@ -46,6 +46,12 @@ REGEX_RULES = [
     ("BANK_ACCOUNT", "routing_acct", r"(?i)(?:account|acct|transit|institution|routing)\s*(?:#|no|number)?\s*[:=]?\s*\d{3,17}\b", 0.85),
     ("CRYPTO_WALLET", "btc_eth", r"\b(?:0x[a-fA-F0-9]{40}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b", 0.90),
     ("EMPLOYEE_ID", "emp_id", r"(?i)(?:employee|emp|staff)\s*(?:id|no|number|#)?\s*[:=]?\s*[A-Z0-9-]{4,12}\b", 0.85),
+
+    # 7. Location & Regional Identifiers    
+    ("LOCATION", "ca_province_code", r"\b(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)\b", 0.85),
+    # ("LOCATION", "us_state_code", r"\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b", 0.85),
+    # ("LOCATION", "us_zip_code", r"\b\d{5}(?:-\d{4})?\b", 0.85),]
+
 ]
 
 # Keyword-based Medical & Health Info (PHI)

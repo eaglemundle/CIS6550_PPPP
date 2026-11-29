@@ -1,4 +1,5 @@
 import json
+import re
 import requests
 import statistics
 from pathlib import Path
@@ -73,8 +74,10 @@ def run_benchmark():
             if idx % 10 == 0 or idx == len(prepared_cases):
                 print(f"  [{model}] Progress: {idx}/{len(prepared_cases)}...", end="\r", flush=True)
             try:
+                # Strip placeholders like [LOCATION_1] before checking for raw PII substrings
+                text_without_placeholders = re.sub(r"\[[A-Z0-9_]+\]", "", case["masked_text"])
                 original_values = list(case["mappings"].values())
-                if any(val in case["masked_text"] for val in original_values):
+                if any(val in text_without_placeholders for val in original_values):
                     leaked_count += 1
 
                 chat_res = requests.post(
@@ -100,7 +103,7 @@ def run_benchmark():
 
                 if all(ph not in restored_text for ph in placeholders):
                     restored_success += 1
-                
+
                 valid_cases += 1
 
             except Exception as e:
@@ -109,16 +112,19 @@ def run_benchmark():
                 continue
 
         if valid_cases > 0:
+            leaked_pct = (leaked_count / valid_cases * 100)
             integrity_pct = (preserved_tokens / total_tokens * 100) if total_tokens > 0 else 0
             restore_pct = (restored_success / valid_cases * 100)
             avg_lat_sec = statistics.mean(latencies) / 1000.0
             status = "PASS" if error_count == 0 else f"WARN({error_count})"
+            leak_str = f"{leaked_count} ({leaked_pct:.1f}%)"
             print(
-                f"{model:<13} | {leaked_count} leaks (0%)   | "
+                f"{model:<13} | {leak_str:<14} | "
                 f"{preserved_tokens}/{total_tokens} ({integrity_pct:>5.1f}%)    | "
                 f"{restored_success}/{valid_cases} ({restore_pct:>5.1f}%)   | "
                 f"{avg_lat_sec:>6.2f} s      | {status:<6}"
             )
+
         else:
             print(f"{model:<13} | {'N/A':<14} | {'N/A':<17} | {'N/A':<15} | {'N/A':<13} | {'ERR':<6}")
 

@@ -176,24 +176,30 @@ def chat_with_local_llm(request: ChatRequest):
 
     selected_model = request.model or DEFAULT_MODEL
 
-    system_instruction = (
-        "You are a helpful AI assistant. All sensitive personal information in the prompt below "
-        "has already been safely anonymized into placeholders (e.g., [PERSON_1], [LOCATION_1], [EMAIL_1]). "
-        "Do NOT refuse the request for privacy reasons. Fulfill the user's request naturally "
-        "while keeping these exact placeholders intact in your response.\n\n"
-        f"Sanitized User Prompt:\n{request.masked_text}"
-    )
-
+  
+    if "[" in request.masked_text and "]" in request.masked_text:
+        prompt_text = (
+            "You are a helpful AI assistant. All sensitive personal information in the prompt below "
+            "has already been safely anonymized into placeholders (e.g., [PERSON_1], [LOCATION_1], [EMAIL_1]). "
+            "Do NOT refuse the request for privacy reasons. Fulfill the user's request naturally "
+            "while keeping these exact placeholders intact in your response.\n\n"
+            f"Sanitized User Prompt:\n{request.masked_text}"
+        )
+    else:
+        prompt_text = (
+            "You are a helpful AI assistant. Fulfill the user's request naturally and concisely.\n\n"
+            f"User Prompt:\n{request.masked_text}"
+        )
 
     payload = {
         "model": selected_model,
-        "prompt": system_instruction,
+        "prompt": prompt_text,
         "stream": False
     }
 
     try:
-        # Forward sanitized prompt to the user-selected local Ollama model
-        response = requests.post(OLLAMA_URL, json=payload, timeout=90)
+        # Synchronize benchmark script (180s) with timeout
+        response = requests.post(OLLAMA_URL, json=payload, timeout=180)
 
         if response.status_code == 404:
             raise HTTPException(
@@ -213,6 +219,8 @@ def chat_with_local_llm(request: ChatRequest):
 
     except HTTPException:
         raise
+    except requests.exceptions.Timeout:
+        raise HTTPException(status_code=504, detail="Ollama inference timed out after 180s.")
     except requests.exceptions.ConnectionError:
         raise HTTPException(status_code=503, detail="Ollama service is unavailable on localhost:11434.")
     except Exception as e:
