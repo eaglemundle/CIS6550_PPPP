@@ -48,9 +48,8 @@ By keeping prompt processing and AI inference on the user's device, the project 
 
 ## Prototype
 
-**Figma:** [Insert Figma Prototype Link]
-
-**Screenshots:** [Insert Screenshots or Demo GIF]
+### Extension Demo
+![Local AI Privacy Protector Demo](assets/demo_ui.png)
 
 ## System Architecture
 
@@ -132,7 +131,7 @@ CIS6550_PPPP/
 ## Installation and Setup
 
 ### Prerequisites
-- **Python 3.9+**
+- **Python 3.10+** (Tested on Python 3.13)
 - **Ollama**: Download and install from [https://ollama.com](https://ollama.com)
 - **Google Chrome**
 
@@ -143,7 +142,7 @@ We provide automated scripts that set up the virtual environment, install depend
 
 1. **Clone the Repository**
    ```bash
-   git clone https://github.com
+   git clone https://github.com/eaglemundle
    cd CIS6550_PPPP
    ```
 
@@ -219,21 +218,6 @@ python benchmark_models.py
 
 ---
 
-### Running Benchmarks (Optional)
-The extension runs out of the box with the default model (`llama3.2:3b`). If you wish to reproduce our model benchmarks (`benchmark_models.py`, `benchmark_model_3000.py`, `evaluate.py`), please pull the additional models configured in `backend/models.json` via Ollama first:
-
-```bash
-ollama pull qwen2.5:latest
-ollama pull mistral:latest
-```
-
-Then activate your virtual environment and run the benchmark scripts from the `backend/` directory:
-```bash
-cd backend
-python benchmark_models.py
-```
-
-  
 
 ## Testing and Evaluation
 
@@ -249,8 +233,6 @@ The prototype will be evaluated using synthetic prompts containing different cat
 
 
 ## Privacy and Security Considerations
-
-
 
 **Note:** Local processing reduces exposure to external services but does not automatically guarantee complete security or legal compliance.
 
