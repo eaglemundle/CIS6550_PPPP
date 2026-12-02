@@ -1,0 +1,27 @@
+name: Build and Release Chrome Extension
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package Chrome Extension (extension-FE)
+        run: |
+          cd extension-FE
+          zip -r ../Local-AI-Privacy-Protector-Extension-${{ github.ref_name }}.zip .
+
+      - name: Create GitHub Release & Attach Extension Zip
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Local-AI-Privacy-Protector-Extension-${{ github.ref_name }}.zip
+          generate_release_notes: true
