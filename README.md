@@ -48,8 +48,14 @@ By keeping prompt processing and AI inference on the user's device, the project 
 
 ## Prototype
 
-### Extension Demo
+#### 1. Main Interface
 ![Local AI Privacy Protector Demo](assets/demo_ui.png)
+
+#### 2. Live Privacy Detection & Masking
+![Live Detection Demo](assets/demo_action1.png)
+
+#### 3. Redacted Output / Settings
+![Redacted Output Demo](assets/demo_action2.png)
 
 ## System Architecture
 
