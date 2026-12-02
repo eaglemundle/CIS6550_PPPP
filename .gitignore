@@ -26,3 +26,5 @@ __pycache__/
 venv/
 .venv/
 env/
+
+_local/

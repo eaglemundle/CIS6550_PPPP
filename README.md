@@ -42,7 +42,7 @@ By keeping prompt processing and AI inference on the user's device, the project 
 | Backend | Python, FastAPI |
 | PII Detection | Regex, Microsoft Presidio |
 | AI Runtime | Ollama |
-| Local LLM | llama3.2:3b, mistral, qwen2.5:3b |
+| Local LLM | llama3.2:3b, mistral:latest, qwen2.5:latest |
 | Testing | Python, Chrome DevTools, Wireshark |
 | Version Control | Git, GitHub |
 
@@ -100,120 +100,139 @@ flowchart TB
 
 All prompt processing and AI inference are intended to remain on the local machine without requiring external AI APIs.
 
-## System Architecture
-
-```text
-User Prompt
-    |
-Chrome Extension
-    |
-PII Detection
-    |
-Prompt Masking
-    |
-Local FastAPI Backend
-    |
-Ollama - Local LLM
-    |
-AI Response
-    |
-Response Restoration
-    |
-   User   
-```
-
-All prompt processing and AI inference are intended to remain on the local machine without requiring external AI APIs.
-
 ## Project Structure
 ```text
 CIS6550_PPPP/
-├── extension-FE/               # Chrome Extension (Manifest V3 Frontend)
-│   ├── manifest.json           # Extension permissions & popup configuration
-│   ├── popup.html              # Popup UI layout with top-level model selector
-│   ├── popup.css               # Readable dark-mode styling (760px width)
-│   └── popup.js                # FastAPI integration & auto-regeneration logic
+├── extension-FE/                   # Chrome Extension (Manifest V3 Frontend)
+│   ├── manifest.json               # Extension permissions & popup configuration
+│   ├── popup.html                  # Popup UI layout with top-level model selector
+│   ├── popup.css                   # Readable dark-mode styling (760px width)
+│   └── popup.js                    # FastAPI integration & auto-regeneration logic
 │
-├── backend/                    # Local-First FastAPI & Presidio Inference Server
-│   ├── main.py                 # API endpoints (/api/mask, /api/chat, /api/restore)
-│   ├── pii_config.py           # Custom regex rules, medical deny-lists, & allow-lists
-│   ├── models.json             # Externalized Ollama model configuration
-│   ├── benchmark_models.py     # Multi-model latency & token integrity benchmark
-│   ├── evaluate.py             # PII detection precision/recall evaluation
-│   └── requirements.txt        # Python dependencies
+├── backend/                        # Local-First FastAPI & Presidio Inference Server
+│   ├── main.py                     # API endpoints (/api/mask, /api/chat, /api/restore)
+│   ├── pii_config.py               # Custom regex rules, medical deny-lists, & allow-lists
+│   ├── models.json                 # Externalized Ollama model configuration
+│   ├── benchmark_models.py         # Multi-model latency & token integrity benchmark
+│   ├── benchmark_model_3000.py     # Large-scale (3,000-case) model benchmark runner
+│   ├── evaluate.py                 # PII detection precision/recall evaluation
+│   ├── generate_3000_edge_heavy.py # Synthetic edge-heavy PII dataset generator
+│   └── requirements.txt            # Python dependencies
 │
-├── test/                       # Unit & Integration Tests
-│   ├── test_pii.py             # Presidio & regex entity detection tests
-│   └── test_masking.py         # Placeholder substitution & restoration tests
+├── data/                           # Evaluation & Benchmark Datasets
+│   ├── benchmark_3000_edge_heavy.json # 3,000 edge-heavy synthetic PII test cases
+│   └── test_cases.json             # Standard PII validation test cases
 │
-├── start.bat                   # One-click Windows launcher (zero-access-log mode)
-├── README.md                   # Setup instructions, architecture overview, & Ollama guide
-├── .gitignore                  # Git ignore rules (.venv, __pycache__, local logs)
-└── Final_report.pdf            # CIS6550 Capstone Final Report
+├── start.bat                       # One-click Windows launcher
+├── start.sh                        # One-click macOS/Linux launcher
+├── README.md                       # Setup instructions, architecture overview, & Ollama guide
+└── .gitignore                      # Git ignore rules (.venv, __pycache__, _local/)
 ```
-
 
 ## Installation and Setup
 
-### 1. Clone the Repository
+### Prerequisites
+- **Python 3.9+**
+- **Ollama**: Download and install from [https://ollama.com](https://ollama.com)
+- **Google Chrome**
+
+---
+
+### Option A: Quick Start (Recommended)
+We provide automated scripts that set up the virtual environment, install dependencies (including `en_core_web_sm`), pull the default local model (`llama3.2:3b`), and launch the FastAPI server.
+
+1. **Clone the Repository**
+   ```bash
+   git clone https://github.com
+   cd CIS6550_PPPP
+   ```
+
+2. **Start the Local Backend**
+   * **Windows**: Double-click `start.bat` (or run `start.bat` in your terminal).
+   * **macOS / Linux**:
+     ```bash
+     chmod +x start.sh
+     ./start.sh
+     ```
+   *(Keep the terminal window open while using the extension.)*
+
+---
+
+### Option B: Manual Setup
+If you prefer to set up and run the backend manually:
+
+1. **Set Up the Python Environment**
+   ```bash
+   python -m venv .venv
+   ```
+   * **Windows**: `.venv\Scripts\activate`
+   * **macOS / Linux**: `source .venv/bin/activate`
+
+2. **Install Dependencies & spaCy Model**
+   ```bash
+   pip install -r backend/requirements.txt
+   python -m spacy download en_core_web_sm
+   ```
+
+3. **Pull the Default Local Model via Ollama**
+   Ensure the Ollama service is running, then pull the default model:
+   ```bash
+   ollama pull llama3.2:3b
+   ```
+
+4. **Start the Local Backend**
+   ```bash
+   cd backend
+   uvicorn main:app --host 127.0.0.1 --port 8000
+   ```
+
+---
+
+### Load the Chrome Extension
+1. Open Google Chrome and navigate to `chrome://extensions`.
+2. Enable **Developer mode** (toggle in the top-right corner).
+3. Click **Load unpacked** and select the **`extension-FE/`** directory.
+4. Open the extension from your Chrome toolbar and start testing.
+
+---
+
+### Running Benchmarks (Optional)
+The extension runs out of the box with `llama3.2:3b`. If you wish to reproduce our model benchmarks (`benchmark_models.py`, `beackmark_model_3000.py`, `evaluate.py`), please pull the additional models configured in `backend/models.json` via Ollama first:
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/Local-AI-Privacy-Protector.git
-
-cd Local-AI-Privacy-Protector
+ollama pull qwen2.5:latest
+ollama pull mistral:latest
 ```
 
-### 2. Set Up the Python Environment
+Then activate your virtual environment and run the benchmark scripts from the `backend/` directory:
+```bash
+cd backend
+python benchmark_models.py
+```
+
+
+### Load the Chrome Extension
+1. Open Google Chrome and navigate to `chrome://extensions`.
+2. Enable **Developer mode** (toggle in the top-right corner).
+3. Click **Load unpacked** and select the **`extension-FE/`** directory.
+4. Open the extension from your Chrome toolbar and start testing.
+
+---
+
+### Running Benchmarks (Optional)
+The extension runs out of the box with the default model (`llama3.2:3b`). If you wish to reproduce our model benchmarks (`benchmark_models.py`, `benchmark_model_3000.py`, `evaluate.py`), please pull the additional models configured in `backend/models.json` via Ollama first:
 
 ```bash
-python -m venv .venv
+ollama pull qwen2.5:latest
+ollama pull mistral:latest
 ```
 
-Activate the environment:
-
-**Windows:**
-```powershell
-.venv\Scripts\activate
-```
-
-**macOS / Linux:**
+Then activate your virtual environment and run the benchmark scripts from the `backend/` directory:
 ```bash
-source .venv/bin/activate
+cd backend
+python benchmark_models.py
 ```
 
-### 3. Install Dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### 4. Install Ollama
-
-Download Ollama:
-
-https://ollama.com/
-
-Download a supported local model:
-
-```bash
-ollama pull llama3.2:3b
-```
-
-Start the Ollama service and verify that the model is available.
-
-### 5. Start the Local Backend
-
-```bash
-uvicorn main:app --reload --host 127.0.0.1 --port 8000
-```
-
-### 6. Load the Chrome Extension
-
-1. Open Google Chrome.
-2. Navigate to `chrome://extensions`.
-3. Enable **Developer mode**.
-4. Select **Load unpacked**.
-5. Select the `extension/` directory.
-6. Open the extension and start testing.
   
 
 ## Testing and Evaluation
