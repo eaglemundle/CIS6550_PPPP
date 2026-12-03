@@ -110,6 +110,7 @@ flowchart TB
 All prompt processing and AI inference are intended to remain on the local machine without requiring external AI APIs.
 
 ## Project Structure
+```text
 CIS6550_PPPP/
 ├── extension-FE/                   # Chrome Extension (Manifest V3 Frontend)
 │   ├── icons/                      # Extension icons & favicon assets
@@ -137,6 +138,8 @@ CIS6550_PPPP/
 ├── start.sh                        # One-click macOS/Linux launcher
 ├── README.md                       # Setup instructions, architecture overview, & Ollama guide
 └── .gitignore                      # Git ignore rules (.venv, __pycache__, _local/)
+```
+
 
 
 ## Installation and Setup
