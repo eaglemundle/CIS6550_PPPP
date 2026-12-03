@@ -3,7 +3,9 @@
 
 **A Local-First AI Prompt Privacy Protection System Using Chrome Extensions and On-Device LLMs.**    
 
-**Category of Topic :** Data Mining and Artificial Intelligence Approaches.
+**Category of Topic :** Data Mining and Artificial Intelligence Approaches.   
+
+**Authors :** Myunghee Jung, Jingke Liang.  
 
 
 ## Description
@@ -47,6 +49,8 @@ By keeping prompt processing and AI inference on the user's device, the project 
 | Version Control | Git, GitHub |
 
 ## Prototype
+#### 0. Figma Design
+[Figma Design for the AI Privacy Protector](https://www.figma.com/design/IoPRu6UPcd6Gacm39JSmd9/Privacy-Detection-AI-Prompt-Design?node-id=0-1&t=W4Tleu4gIWieAlYm-1)
 
 #### 1. Main Interface
 ![Local AI Privacy Protector Demo](assets/demo_ui.png)
@@ -137,7 +141,7 @@ CIS6550_PPPP/
 ## Installation and Setup
 
 ### Prerequisites
-- **Python 3.10+** (Tested on Python 3.13)
+- **Python 3.10+** (Tested on Python 3.13 and Python 3.14)
 - **Ollama**: Download and install from [https://ollama.com](https://ollama.com)
 - **Google Chrome**
 
@@ -146,10 +150,9 @@ CIS6550_PPPP/
 ### Option A: Quick Start (Recommended)
 We provide automated scripts that set up the virtual environment, install dependencies (including `en_core_web_sm`), pull the default local model (`llama3.2:3b`), and launch the FastAPI server.
 
-1. **Clone the Repository**
+1. **Clone the GitHub Repository**
    ```bash
-   git clone https://github.com/eaglemundle
-   cd CIS6550_PPPP
+   git clone https://github.com/eaglemundle/CIS6550_PPPP.git
    ```
 
 2. **Start the Local Backend**
@@ -199,6 +202,10 @@ If you prefer to set up and run the backend manually:
 3. Click **Load unpacked** and select the **`extension-FE/`** directory.
 4. Open the extension from your Chrome toolbar and start testing.
 
+| Step 1 | → | Step 2 | → | Step 3 | → | Step 4 |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| [![Image 1](./assets/Chrome-extension01.png)](./assets/Chrome-extension01.png) | → | [![Image 2](./assets/chrome-extension02.png)](./assets/chrome-extension02.png) | → | [![Image 3](./assets/Chrome-extension03.png)](./assets/Chrome-extension03.png) | → | [![Image 4](./assets/Chrome-extension04.png)](./assets/Chrome-extension04.png) |
+
 ---
 
 ### Running Benchmarks (Optional)
@@ -241,5 +248,40 @@ The prototype will be evaluated using synthetic prompts containing different cat
 ## Privacy and Security Considerations
 
 **Note:** Local processing reduces exposure to external services but does not automatically guarantee complete security or legal compliance.
+- **Local Processing:** Prompts are sanitized and processed through local FastAPI and Ollama services to minimize external data exposure.  
 
+- **Network Isolation:** Network testing confirmed no observed external PII transmission during evaluation.  
 
+- **Data Protection:** Placeholder mappings and sensitive information are handled locally; however, residual data may remain in browser storage, application logs, memory, or OS swap files.  
+
+- **Access Control:** The backend uses localhost (127.0.0.1) and restricts model selection to approved local models.
+
+- **User Control:** Users can review detected information before processing and control response restoration.
+
+- **Privacy Principles:** The design considers PIPEDA, Privacy by Design, and OPC guidance on meaningful consent and transparency.
+
+## Limitations
+- **Detection Accuracy:** The pipeline achieved 74.34% recall and 67.26% F1-score, indicating remaining false positives and missed sensitive information.  
+
+- **Contextual Detection:** Regex and lightweight NER may misclassify technical terms or miss unstructured and uncommon PII.  
+
+- **Model Performance:** Local LLMs have hardware-dependent latency and may inconsistently preserve placeholders.  
+
+- **Endpoint Security:** Sensitive information may remain in memory, browser storage, and operating-system swap files.  
+
+- **Deployment:** Users must install and maintain Python, FastAPI, Ollama, and local model files.  
+
+- **Usability:** Manual privacy reviews and local inference delays may affect user adoption.  
+
+## Future Improvements
+- Improve contextual PII detection and multilingual recognition.   
+
+- Strengthen memory protection and temporary data handling.  
+
+- Enhance placeholder validation and response restoration.  
+
+- Simplify installation and local model management.  
+
+- Explore WebGPU and ONNX for browser-based inference.  
+
+- Introduce enterprise policy management and broader usability testing.  
