@@ -110,10 +110,11 @@ flowchart TB
 All prompt processing and AI inference are intended to remain on the local machine without requiring external AI APIs.
 
 ## Project Structure
-```text
 CIS6550_PPPP/
 ├── extension-FE/                   # Chrome Extension (Manifest V3 Frontend)
-│   ├── manifest.json               # Extension permissions & popup configuration
+│   ├── icons/                      # Extension icons & favicon assets
+│   │   └── favicon.png             # Extension icon & favicon
+│   ├── manifest.json               # Extension permissions, icons, & popup configuration
 │   ├── popup.html                  # Popup UI layout with top-level model selector
 │   ├── popup.css                   # Readable dark-mode styling (760px width)
 │   └── popup.js                    # FastAPI integration & auto-regeneration logic
@@ -136,7 +137,7 @@ CIS6550_PPPP/
 ├── start.sh                        # One-click macOS/Linux launcher
 ├── README.md                       # Setup instructions, architecture overview, & Ollama guide
 └── .gitignore                      # Git ignore rules (.venv, __pycache__, _local/)
-```
+
 
 ## Installation and Setup
 
@@ -223,11 +224,6 @@ python benchmark_models.py
 ```
 
 
-### Load the Chrome Extension
-1. Open Google Chrome and navigate to `chrome://extensions`.
-2. Enable **Developer mode** (toggle in the top-right corner).
-3. Click **Load unpacked** and select the **`extension-FE/`** directory.
-4. Open the extension from your Chrome toolbar and start testing.
 
 ---
 
