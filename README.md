@@ -24,7 +24,7 @@ By keeping prompt processing and AI inference on the user's device, the project 
 | Development | Chrome extension, PII detection, and Ollama integration | Nov 7 ~ Nov 20 |
 | Testing | Detection accuracy and network verification | Nov 20 ~ Nov 28 |
 | Evaluation | Performance, response quality, and usability | Nov 29 ~ Dec 4 |
-| Finalization | DOCUMENTATION (50% of total grade) - methodology, implemetation details, evaluation metrics, limitations, DISCISSIONS, and future steps | Dec 5 ~ Dec 10|
+| Finalization | methodology, implemetation details, evaluation metrics, limitations, DISCISSIONS, and future steps | Dec 5 ~ Dec 10|
 
 ## Key Features
 
@@ -45,7 +45,7 @@ By keeping prompt processing and AI inference on the user's device, the project 
 | PII Detection | Regex, Microsoft Presidio |
 | AI Runtime | Ollama |
 | Local LLM | llama3.2:3b, mistral:latest, qwen2.5:latest |
-| Testing | Python, Chrome DevTools, Wireshark |
+| Testing | Python, Chrome DevTools, WinDbg, Wireshark |
 | Version Control | Git, GitHub |
 
 ## Prototype
