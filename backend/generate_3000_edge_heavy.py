@@ -94,6 +94,9 @@ def generate_dataset(total_samples=3000):
 
     for cat, count in category_weights:
         for _ in range(count):
+            # Initialize defaults to prevent potentially unbound variables
+            text = ""
+            entities = []
             first_name = random.choice(FIRST_NAMES)
             last_name = random.choice(LAST_NAMES)
             name = f"{first_name} {last_name}"
@@ -199,6 +202,6 @@ if __name__ == "__main__":
     data = generate_dataset(3000)
     total_entities = sum(len(item["entities"]) for item in data)
     edge_count = sum(1 for item in data if item["category"].startswith("Edge:"))
-    with open("data/benchmark_3000_edge_heavy.json", "w", encoding="utf-8") as f:
+    with open("../data/benchmark_3000_edge_heavy.json", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
     print(f"Generated {len(data)} prompts ({edge_count} Edge Cases / {len(data)-edge_count} Baseline) with {total_entities} ground-truth entities.")
