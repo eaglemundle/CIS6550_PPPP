@@ -1,12 +1,17 @@
+
 /*
  * @file popup.css
  * @description Optimized layout and readable typography for AI Prompt Privacy Guard.
  * @modified_by Myunghee Jung
  * @updates
- *  - Widened popup to 760px and compacted vertical margins to fit within Chrome's 600px height limit without initial scrolling.
- *  - Increased base font sizes (14px-24px) for improved readability.
- *  - Adjusted .model-section spacing for top placement below the header.
- *  - Added internal scrolling for generated LLM outputs to preserve layout boundaries.
+ *  - Widened popup to 760px and compacted vertical margins.
+ *  - Increased base font sizes for improved readability.
+ *  - Adjusted model selector spacing and layout.
+ *  - Added internal scrolling for generated LLM outputs.
+ * @optimized_by Jingke Liang
+ * @updates
+ *  - Improved color contrast for better accessibility.
+ *  - Refined status and latency display for clarity.
  */
 
 * {
@@ -33,6 +38,7 @@ body {
     box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
 }
 
+/* Header */
 header {
     position: relative;
     display: flex;
@@ -40,6 +46,17 @@ header {
     align-items: center;
     gap: 10px;
     margin-bottom: 12px;
+}
+
+h1 {
+    font-size: 24px;
+    letter-spacing: 0.5px;
+    margin: 0;
+}
+
+.shield {
+    font-size: 26px;
+    color: #facc15;
 }
 
 .close-btn {
@@ -64,19 +81,7 @@ header {
     color: #ffffff;
 }
 
-
-h1 {
-    font-size: 24px;
-    letter-spacing: 0.5px;
-    margin: 0;
-}
-
-.shield {
-    font-size: 26px;
-    color: #facc15;
-}
-
-/* Top Model Selector Section */
+/* Local AI Model Selector */
 .model-section {
     margin-bottom: 12px;
     font-size: 14px;
@@ -151,7 +156,7 @@ button {
     border-color: #00b300;
 }
 
-/* Risk Summary & Recommendation Grids */
+/* PII Risk Summary */
 .summary {
     display: grid;
     grid-template-columns: 2fr 1fr;
@@ -176,6 +181,7 @@ h2 {
     color: #e040d0;
 }
 
+/* Buttons */
 .outline,
 .generate {
     padding: 12px 10px;
@@ -196,6 +202,12 @@ h2 {
     color: black;
 }
 
+button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* Alternative Recommendation */
 .recommendation {
     display: grid;
     grid-template-columns: 2fr 1fr;
@@ -220,17 +232,12 @@ h2 {
     box-shadow: 0 3px 8px rgba(229, 213, 0, 0.35);
 }
 
-.generate:hover {
+.generate:hover:not(:disabled) {
     background: #e5d500;
     color: black;
 }
 
-button:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-}
-
-/* Expandable Details & Generated Output */
+/* Expandable Details */
 .details {
     padding: 12px 14px;
     margin-top: 14px;
@@ -261,6 +268,7 @@ h3 {
     margin: 6px 0;
 }
 
+/* Generated Alternative */
 .response {
     margin-top: 14px;
     padding: 12px 14px;
@@ -268,6 +276,38 @@ h3 {
     border: 1px solid #555;
     border-radius: 8px;
 }
+
+/* Generated Alternative Header */
+.response-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.response-header h3 {
+    margin: 0;
+}
+
+/* Restore Original Values Toggle */
+.response-header .restore-option {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    flex-shrink: 0;
+}
+
+.restore-option span {
+    color: #ccc;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
 
 .response pre {
     max-height: 160px;
@@ -280,6 +320,7 @@ h3 {
     margin: 6px 0 0;
 }
 
+/* Live Execution Status */
 #status {
     margin-top: 12px;
     font-size: 14px;
@@ -287,6 +328,7 @@ h3 {
     color: #00e64d;
 }
 
+/* Footer */
 footer {
     text-align: center;
     margin-top: 12px;
@@ -296,6 +338,7 @@ footer {
     font-size: 13px;
 }
 
+/* Utility */
 .hidden {
     display: none;
 }

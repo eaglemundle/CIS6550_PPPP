@@ -1,11 +1,15 @@
+
 <!--
   @file popup.html
   @description Popup UI layout for AI Prompt Privacy Guard (CIS6550 PPPP).
   @modified_by Myunghee Jung
   @updates
-   - Placed the header at the top followed immediately by the Local AI Model selector
-     to improve top-down visual hierarchy and eliminate scrolling when switching models.
-   - Preserved all existing element IDs and classes for seamless popup.js / popup.css compatibility.
+   - Placed the header followed by the Local AI Model selector.
+   - Preserved existing element IDs and classes.
+  @optimized_by Jingke Liang
+  @updates
+   - Improved the User experience (UX) with a more intuitive layout and inidcators.
+   - Improved layout and spacing.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -20,14 +24,14 @@
     <main class="popup">
 
         <!-- App Title Header -->
-    <header>
-        <h1>AI Prompt Privacy Guard</h1>
-        <span class="shield">🔒</span>
-        <button id="close-btn" class="close-btn" type="button" aria-label="Close popup" title="Close">×</button>
-    </header>
+        <header>
+            <h1>AI Prompt Privacy Guard</h1>
+            <span class="shield">🔒</span>
+            <button id="close-btn" class="close-btn"
+                type="button" aria-label="Close popup" title="Close">×</button>
+        </header>
 
-
-        <!-- Local AI Model Selector (Placed at top for quick switching) -->
+        <!-- Local AI Model Selector -->
         <section class="model-section">
             <p>Local AI Model</p>
             <div class="model-selector">
@@ -37,7 +41,7 @@
             </div>
         </section>
 
-        <!-- User Prompt Input & Analysis Trigger -->
+        <!-- User Prompt Input -->
         <textarea id="prompt"
             placeholder="Paste your AI prompt here..."></textarea>
 
@@ -72,20 +76,23 @@
             <pre id="masked-text"></pre>
         </section>
 
-        <!-- Safe Alternative Generation -->
+        <!-- Alternative Generation -->
         <section class="recommendation">
             <p>
                 <strong>Recommendation:</strong>
-                Review flagged information before sharing sensitive data.
+                Review detected PII before generating an alternative.
             </p>
-            <button id="generate" class="generate">
+            <button id="generate" class="generate" disabled>
                 Generate Alternatives
             </button>
         </section>
 
-        <!-- Local LLM Output & Latency Display -->
+        <!-- Local LLM Output -->
         <section id="response-section" class="response hidden">
-            <h3>Generated Alternative</h3>
+            <div class="response-header">
+                <h3>Generated Alternative</h3>
+            </div>
+
             <pre id="response-text"></pre>
             <p id="latency"></p>
         </section>
