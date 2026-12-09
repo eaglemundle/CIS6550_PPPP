@@ -1,4 +1,4 @@
-name: Build and Release Chrome Extension
+name: Build and Release Chrome Extension & Full Package
 
 on:
   push:
@@ -20,8 +20,14 @@ jobs:
           cd extension-FE
           zip -r ../Local-AI-Privacy-Protector-Extension-${{ github.ref_name }}.zip .
 
-      - name: Create GitHub Release & Attach Extension Zip
+      - name: Package Full Project (Backend + Extension)
+        run: |
+          zip -r Local-AI-Privacy-Protector-Full-${{ github.ref_name }}.zip extension-FE/ backend/ data/ start.bat start.sh README.md
+
+      - name: Create GitHub Release & Attach Assets
         uses: softprops/action-gh-release@v2
         with:
-          files: Local-AI-Privacy-Protector-Extension-${{ github.ref_name }}.zip
+          files: |
+            Local-AI-Privacy-Protector-Extension-${{ github.ref_name }}.zip
+            Local-AI-Privacy-Protector-Full-${{ github.ref_name }}.zip
           generate_release_notes: true
