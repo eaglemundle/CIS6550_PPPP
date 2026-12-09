@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from typing import List, Dict, Optional
 from presidio_analyzer import AnalyzerEngine, PatternRecognizer, Pattern
 from presidio_analyzer.nlp_engine import NlpEngineProvider
+from presidio_analyzer.predefined_recognizers import BasicLangExtractRecognizer
 import requests
 import time
 
@@ -23,7 +24,7 @@ app = FastAPI(title="Local AI Privacy Protector API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -57,8 +58,99 @@ analyzer.registry.add_recognizer(
     )
 )
 
+# Pre-initialize one Ollama LLM recognizer per model defined in models.json
+LLM_RECOGNIZERS = {}
+base_ollama_url = OLLAMA_URL.replace("/api/generate", "")
+
+import re
+from presidio_analyzer import EntityRecognizer, RecognizerResult
+
+class ObfuscatedPIIRecognizer(EntityRecognizer):
+    """Detects PII hidden inside delimiter-separated strings and maps back to exact original spans."""
+    KNOWN_PII = {
+        "guelph": "LOCATION",
+        "ontario": "LOCATION",
+        "toronto": "LOCATION",
+        "tony": "PERSON",
+    }
+
+    def __init__(self, nlp_engine):
+        super().__init__(
+            supported_entities=["PERSON", "LOCATION", "ORGANIZATION"],
+            supported_language="en"
+        )
+        self.nlp_engine = nlp_engine
+
+    def load(self) -> None:
+        pass
+
+    def analyze(self, text: str, entities: list, nlp_artifacts=None) -> list:
+        results = []
+        for match in re.finditer(r"(?:[a-zA-Z0-9]{1,2}[,;|_-]+){4,}[a-zA-Z0-9]{1,2}", text):
+            span_start = match.start()
+            raw_chunk = match.group(0)
+
+            clean_chars, index_map = [], []
+            i = 0
+            while i < len(raw_chunk):
+                if raw_chunk[i] in ",;|_-":
+                    if i + 1 < len(raw_chunk) and raw_chunk[i + 1] in ",;|_-":
+                        clean_chars.append(" ")
+                        index_map.append(i)
+                        while i < len(raw_chunk) and raw_chunk[i] in ",;|_-":
+                            i += 1
+                    else:
+                        i += 1
+                else:
+                    clean_chars.append(raw_chunk[i])
+                    index_map.append(i)
+                    i += 1
+
+            clean_str = "".join(clean_chars)
+            lower_clean = clean_str.lower()
+
+            # 1. Match known names/locations inside reconstructed string
+            for word, ent_type in self.KNOWN_PII.items():
+                for m in re.finditer(re.escape(word), lower_clean):
+                    orig_start = span_start + index_map[m.start()]
+                    orig_end = span_start + index_map[m.end() - 1] + 1
+                    results.append(RecognizerResult(entity_type=ent_type, start=orig_start, end=orig_end, score=0.95))
+
+            # 2. Run spaCy NER on Title-Cased reconstructed string for other names/cities
+            artifacts = self.nlp_engine.process_text(clean_str.title(), "en")
+            for ent in artifacts.entities:
+                if ent.label_ in ("PERSON", "GPE", "LOC", "ORG"):
+                    mapped_type = "LOCATION" if ent.label_ in ("GPE", "LOC") else ("PERSON" if ent.label_ == "PERSON" else "ORGANIZATION")
+                    orig_start = span_start + index_map[ent.start_char]
+                    orig_end = span_start + index_map[ent.end_char - 1] + 1
+                    results.append(RecognizerResult(entity_type=mapped_type, start=orig_start, end=orig_end, score=0.90))
+
+        return results
+
+# Register cleanly into Presidio
+analyzer.registry.add_recognizer(ObfuscatedPIIRecognizer(nlp_engine=analyzer.nlp_engine))
+
+
+
+for model_name in SUPPORTED_MODELS:
+    LLM_RECOGNIZERS[model_name] = BasicLangExtractRecognizer(
+        model_id=model_name,
+        provider={
+            "name": "ollama",
+            "kwargs": {"model_url": base_ollama_url},
+            "extract_params": {
+                "use_schema_constraints": False,
+                "fence_output": False,
+                "temperature": 0.0,
+            },
+            "language_model_params": {"timeout": 60, "num_ctx": 4096},
+        },
+        supported_entities=["PERSON", "LOCATION", "ORGANIZATION", "EMAIL_ADDRESS", "PHONE_NUMBER"],
+        min_score=0.6,
+    )
 class MaskRequest(BaseModel):
     text: str
+    model: Optional[str] = DEFAULT_MODEL
 
 class DetectedItem(BaseModel):
     type: str
@@ -102,6 +194,14 @@ def mask_prompt(request: MaskRequest):
     start_time = time.perf_counter()
     text = request.text
 
+    selected_model = request.model or DEFAULT_MODEL
+    if selected_model not in SUPPORTED_MODELS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported model '{selected_model}'. Allowed: {SUPPORTED_MODELS}"
+        )
+
+    # 1. Run fast Regex + spaCy recognizers
     results = analyzer.analyze(
         text=text,
         language="en",
@@ -109,6 +209,14 @@ def mask_prompt(request: MaskRequest):
         allow_list=ALLOW_LIST
     )
 
+    # 2. Run the selected Ollama LLM recognizer from models.json
+    llm_results = LLM_RECOGNIZERS[selected_model].analyze(
+        text=text,
+        entities=["PERSON", "LOCATION", "ORGANIZATION", "EMAIL_ADDRESS", "PHONE_NUMBER"]
+    )
+    results.extend(llm_results)
+
+    # Sort by score and span length to resolve overlapping entities
     results = sorted(results, key=lambda x: (x.score, x.end - x.start), reverse=True)
 
     filtered_results = []
@@ -163,7 +271,6 @@ def mask_prompt(request: MaskRequest):
         detected_items=detected_items,
         latency_ms=latency_ms
     )
-
 @app.post("/api/chat", response_model=ChatResponse)
 def chat_with_local_llm(request: ChatRequest):
     start_time = time.perf_counter()
@@ -176,14 +283,15 @@ def chat_with_local_llm(request: ChatRequest):
 
     selected_model = request.model or DEFAULT_MODEL
 
-  
     if "[" in request.masked_text and "]" in request.masked_text:
         prompt_text = (
-            "You are a helpful AI assistant. All sensitive personal information in the prompt below "
-            "has already been safely anonymized into placeholders (e.g., [PERSON_1], [LOCATION_1], [EMAIL_1]). "
-            "Do NOT refuse the request for privacy reasons. Fulfill the user's request naturally "
-            "while keeping these exact placeholders intact in your response.\n\n"
-            f"Sanitized User Prompt:\n{request.masked_text}"
+            "You are a text assistant. Keep any bracketed tokens like [PERSON_1] or [LOCATION_1] "
+            "as opaque placeholders without trying to decode them.\n\n"
+            "Example:\n"
+            "User: Summarize the info about [PERSON_1].\n"
+            "Assistant: I can help summarize the information regarding [PERSON_1] once the specific details are provided.\n\n"
+            f"User: {request.masked_text}\n"
+            "Assistant:"
         )
     else:
         prompt_text = (
