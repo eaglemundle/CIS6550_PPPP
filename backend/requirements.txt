@@ -3,5 +3,4 @@ uvicorn
 requests
 pydantic
 presidio-analyzer
-presidio-anonymizer
 spacy

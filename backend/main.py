@@ -2,11 +2,17 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Dict, Optional
-from presidio_analyzer import AnalyzerEngine, PatternRecognizer, Pattern
+from presidio_analyzer import (
+    AnalyzerEngine,
+    PatternRecognizer,
+    Pattern,
+    EntityRecognizer,
+    RecognizerResult,
+)
 from presidio_analyzer.nlp_engine import NlpEngineProvider
-from presidio_analyzer.predefined_recognizers import BasicLangExtractRecognizer
 import requests
 import time
+import re
 
 from pii_config import (
     OLLAMA_URL,
@@ -29,7 +35,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize Presidio with lightweight spaCy model
+# Initialize Presidio with spaCy NLP engine
 nlp_config = {
     "nlp_engine_name": "spacy",
     "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
@@ -54,30 +60,28 @@ analyzer.registry.add_recognizer(
     PatternRecognizer(
         supported_entity="MEDICAL_INFO",
         deny_list=MEDICAL_DENY_LIST,
-        context=MEDICAL_CONTEXT_WORDS
+        context=MEDICAL_CONTEXT_WORDS,
     )
 )
 
-# Pre-initialize one Ollama LLM recognizer per model defined in models.json
-LLM_RECOGNIZERS = {}
-base_ollama_url = OLLAMA_URL.replace("/api/generate", "")
-
-import re
-from presidio_analyzer import EntityRecognizer, RecognizerResult
 
 class ObfuscatedPIIRecognizer(EntityRecognizer):
-    """Detects PII hidden inside delimiter-separated strings and maps back to exact original spans."""
-    KNOWN_PII = {
-        "guelph": "LOCATION",
-        "ontario": "LOCATION",
-        "toronto": "LOCATION",
-        "tony": "PERSON",
-    }
+    """Reconstructs delimiter-obfuscated text and maps detected NER entities back to original spans."""
+
+    GLUE_WORDS = {"i", "am", "im", "my", "name", "is", "live", "in", "from", "at", "the", "a", "of"}
+    PREFIX_SPLITS = [
+        ("mynameis", [(0, 2), (2, 6), (6, 8)]),
+        ("ilivein", [(0, 1), (1, 5), (5, 7)]),
+        ("llivein", [(0, 1), (1, 5), (5, 7)]),
+        ("livein", [(0, 4), (4, 6)]),
+        ("iam", [(0, 1), (1, 3)]),
+        ("im", [(0, 2)]),
+    ]
 
     def __init__(self, nlp_engine):
         super().__init__(
             supported_entities=["PERSON", "LOCATION", "ORGANIZATION"],
-            supported_language="en"
+            supported_language="en",
         )
         self.nlp_engine = nlp_engine
 
@@ -90,73 +94,123 @@ class ObfuscatedPIIRecognizer(EntityRecognizer):
             span_start = match.start()
             raw_chunk = match.group(0)
 
-            clean_chars, index_map = [], []
+            # 1. Strip single delimiters while tracking exact index in raw_chunk
+            chars, idx_map = [], []
             i = 0
             while i < len(raw_chunk):
                 if raw_chunk[i] in ",;|_-":
                     if i + 1 < len(raw_chunk) and raw_chunk[i + 1] in ",;|_-":
-                        clean_chars.append(" ")
-                        index_map.append(i)
+                        chars.append(" ")
+                        idx_map.append(i)
                         while i < len(raw_chunk) and raw_chunk[i] in ",;|_-":
                             i += 1
                     else:
                         i += 1
                 else:
-                    clean_chars.append(raw_chunk[i])
-                    index_map.append(i)
+                    chars.append(raw_chunk[i])
+                    idx_map.append(i)
                     i += 1
 
-            clean_str = "".join(clean_chars)
-            lower_clean = clean_str.lower()
+            raw_joined = "".join(chars)
 
-            # 1. Match known names/locations inside reconstructed string
-            for word, ent_type in self.KNOWN_PII.items():
-                for m in re.finditer(re.escape(word), lower_clean):
-                    orig_start = span_start + index_map[m.start()]
-                    orig_end = span_start + index_map[m.end() - 1] + 1
-                    results.append(RecognizerResult(entity_type=ent_type, start=orig_start, end=orig_end, score=0.95))
+            # 2. Split glued English prefixes (e.g., "iliveinguelph" -> "i", "live", "in", "guelph")
+            tokens = []
+            for m in re.finditer(r"\S+", raw_joined):
+                w_start, w_end = m.start(), m.end()
+                word = m.group(0)
+                lw = word.lower()
 
-            # 2. Run spaCy NER on Title-Cased reconstructed string for other names/cities
-            artifacts = self.nlp_engine.process_text(clean_str.title(), "en")
+                matched_prefix = False
+                for prefix, splits in self.PREFIX_SPLITS:
+                    if lw == prefix or (lw.startswith(prefix) and len(word) > len(prefix)):
+                        for s_off, e_off in splits:
+                            tokens.append((word[s_off:e_off], w_start + s_off, w_start + e_off))
+                        if len(word) > len(prefix):
+                            tokens.append((word[len(prefix):], w_start + len(prefix), w_end))
+                        matched_prefix = True
+                        break
+
+                if not matched_prefix:
+                    tokens.append((word, w_start, w_end))
+
+            # 3. Build NER input: insert sentence breaks before clause starters so spaCy separates PERSON and LOCATION
+            ner_parts = []
+            token_spans = []
+            cursor = 0
+            for idx, (tok, r_start, r_end) in enumerate(tokens):
+                # Insert a period before a new clause (e.g., "... Tony. i live in Guelph")
+                if idx > 0 and tok.lower() in ("i", "my", "live", "from") and ner_parts[-1] != ".":
+                    ner_parts.append(".")
+                    cursor += 2
+
+                formatted = tok.lower() if tok.lower() in self.GLUE_WORDS else tok.capitalize()
+                ner_parts.append(formatted)
+                orig_s = span_start + idx_map[r_start]
+                orig_e = span_start + idx_map[r_end - 1] + 1
+                token_spans.append((cursor, cursor + len(formatted), orig_s, orig_e))
+                cursor += len(formatted) + 1
+
+
+            ner_text = " ".join(ner_parts)
+            artifacts = self.nlp_engine.process_text(ner_text, "en")
+
             for ent in artifacts.entities:
                 if ent.label_ in ("PERSON", "GPE", "LOC", "ORG"):
-                    mapped_type = "LOCATION" if ent.label_ in ("GPE", "LOC") else ("PERSON" if ent.label_ == "PERSON" else "ORGANIZATION")
-                    orig_start = span_start + index_map[ent.start_char]
-                    orig_end = span_start + index_map[ent.end_char - 1] + 1
-                    results.append(RecognizerResult(entity_type=mapped_type, start=orig_start, end=orig_end, score=0.90))
+                    mapped_type = (
+                        "LOCATION"
+                        if ent.label_ in ("GPE", "LOC")
+                        else ("PERSON" if ent.label_ == "PERSON" else "ORGANIZATION")
+                    )
+                    matched_orig = [
+                        (os, oe)
+                        for ns, ne, os, oe in token_spans
+                        if ns < ent.end_char and ne > ent.start_char
+                    ]
+                    if matched_orig:
+                        results.append(
+                            RecognizerResult(
+                                entity_type=mapped_type,
+                                start=matched_orig[0][0],
+                                end=matched_orig[-1][1],
+                                score=0.95,
+                            )
+                        )
+            # 4. Context fallback: if a capitalized word immediately follows "in/from/at" and NER missed it, tag as LOCATION
+            detected_ner_spans = {(r.start, r.end) for r in results}
+            for idx in range(1, len(tokens)):
+                prev_tok = tokens[idx - 1][0].lower()
+                curr_tok, r_start, r_end = tokens[idx]
+                if prev_tok in ("in", "from", "at") and curr_tok.lower() not in self.GLUE_WORDS and len(curr_tok) >= 3:
+                    orig_s = span_start + idx_map[r_start]
+                    orig_e = span_start + idx_map[r_end - 1] + 1
+                    if not any(orig_s < e and orig_e > s for s, e in detected_ner_spans):
+                        results.append(
+                            RecognizerResult(
+                                entity_type="LOCATION",
+                                start=orig_s,
+                                end=orig_e,
+                                score=0.95,
+                            )
+                        )
+
 
         return results
 
-# Register cleanly into Presidio
+
+
 analyzer.registry.add_recognizer(ObfuscatedPIIRecognizer(nlp_engine=analyzer.nlp_engine))
 
-
-
-for model_name in SUPPORTED_MODELS:
-    LLM_RECOGNIZERS[model_name] = BasicLangExtractRecognizer(
-        model_id=model_name,
-        provider={
-            "name": "ollama",
-            "kwargs": {"model_url": base_ollama_url},
-            "extract_params": {
-                "use_schema_constraints": False,
-                "fence_output": False,
-                "temperature": 0.0,
-            },
-            "language_model_params": {"timeout": 60, "num_ctx": 4096},
-        },
-        supported_entities=["PERSON", "LOCATION", "ORGANIZATION", "EMAIL_ADDRESS", "PHONE_NUMBER"],
-        min_score=0.6,
-    )
 class MaskRequest(BaseModel):
     text: str
     model: Optional[str] = DEFAULT_MODEL
+
 
 class DetectedItem(BaseModel):
     type: str
     value: str
     placeholder: str
     score: float
+
 
 class MaskResponse(BaseModel):
     risk_level: str
@@ -165,21 +219,26 @@ class MaskResponse(BaseModel):
     detected_items: List[DetectedItem]
     latency_ms: float
 
+
 class ChatRequest(BaseModel):
     masked_text: str
     model: Optional[str] = DEFAULT_MODEL
+
 
 class ChatResponse(BaseModel):
     model_used: str
     masked_reply: str
     latency_ms: float
 
+
 class RestoreRequest(BaseModel):
     text: str
     mappings: Dict[str, str]
 
+
 class RestoreResponse(BaseModel):
     restored_text: str
+
 
 @app.post("/api/restore", response_model=RestoreResponse)
 def restore_response(request: RestoreRequest):
@@ -194,27 +253,12 @@ def mask_prompt(request: MaskRequest):
     start_time = time.perf_counter()
     text = request.text
 
-    selected_model = request.model or DEFAULT_MODEL
-    if selected_model not in SUPPORTED_MODELS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported model '{selected_model}'. Allowed: {SUPPORTED_MODELS}"
-        )
-
-    # 1. Run fast Regex + spaCy recognizers
     results = analyzer.analyze(
         text=text,
         language="en",
         score_threshold=0.6,
-        allow_list=ALLOW_LIST
+        allow_list=ALLOW_LIST,
     )
-
-    # 2. Run the selected Ollama LLM recognizer from models.json
-    llm_results = LLM_RECOGNIZERS[selected_model].analyze(
-        text=text,
-        entities=["PERSON", "LOCATION", "ORGANIZATION", "EMAIL_ADDRESS", "PHONE_NUMBER"]
-    )
-    results.extend(llm_results)
 
     # Sort by score and span length to resolve overlapping entities
     results = sorted(results, key=lambda x: (x.score, x.end - x.start), reverse=True)
@@ -246,7 +290,7 @@ def mask_prompt(request: MaskRequest):
                 type=entity_type,
                 value=original_val,
                 placeholder=placeholder,
-                score=round(res.score, 2)
+                score=round(res.score, 2),
             )
         )
 
@@ -269,8 +313,9 @@ def mask_prompt(request: MaskRequest):
         masked_text=masked_text,
         mappings=mappings,
         detected_items=detected_items,
-        latency_ms=latency_ms
+        latency_ms=latency_ms,
     )
+
 @app.post("/api/chat", response_model=ChatResponse)
 def chat_with_local_llm(request: ChatRequest):
     start_time = time.perf_counter()
@@ -278,7 +323,7 @@ def chat_with_local_llm(request: ChatRequest):
     if request.model and request.model not in SUPPORTED_MODELS:
         raise HTTPException(
             status_code=400,
-            detail=f"Unsupported model '{request.model}'. Allowed: {SUPPORTED_MODELS}"
+            detail=f"Unsupported model '{request.model}'. Allowed: {SUPPORTED_MODELS}",
         )
 
     selected_model = request.model or DEFAULT_MODEL
@@ -302,17 +347,16 @@ def chat_with_local_llm(request: ChatRequest):
     payload = {
         "model": selected_model,
         "prompt": prompt_text,
-        "stream": False
+        "stream": False,
     }
 
     try:
-        # Synchronize benchmark script (180s) with timeout
         response = requests.post(OLLAMA_URL, json=payload, timeout=180)
 
         if response.status_code == 404:
             raise HTTPException(
                 status_code=404,
-                detail=f"Model '{selected_model}' not installed locally. Run: ollama pull {selected_model}"
+                detail=f"Model '{selected_model}' not installed locally. Run: ollama pull {selected_model}",
             )
 
         response.raise_for_status()
@@ -322,7 +366,7 @@ def chat_with_local_llm(request: ChatRequest):
         return ChatResponse(
             model_used=selected_model,
             masked_reply=reply,
-            latency_ms=latency_ms
+            latency_ms=latency_ms,
         )
 
     except HTTPException:
