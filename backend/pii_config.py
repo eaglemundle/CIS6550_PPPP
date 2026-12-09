@@ -73,11 +73,27 @@ HIGH_RISK_ENTITIES = {
     "CA_SIN", "CA_DRIVER_LICENSE", "CA_HEALTH_CARD", "CA_PASSPORT", "US_SSN", "US_PASSPORT",
     "CREDIT_CARD", "BANK_ACCOUNT", "CRYPTO_WALLET",
     "API_KEY", "PRIVATE_KEY", "CREDENTIAL_SECRET", "DB_CONNECTION_STRING",
-    "SOURCE_CODE", "MEDICAL_INFO", "STUDENT_ID"
+    "SOURCE_CODE", "MEDICAL_INFO", "STUDENT_ID",
+    "REDACTED_TEXT" 
 }
 
-# Words to ignore so they are not falsely flagged as organizations or names
+PUBLIC_FIGURES_AND_SAFE_TERMS = [
+    "Napoleon", "Napoleon Bonaparte", "Julius Caesar", "Albert Einstein",
+    "Alan Turing", "Isaac Newton", "Python", "French", "North Pole"
+]
+
 ALLOW_LIST = [
     "SIN", "SSN", "API", "LLM", "AI", "PII", "OHIP", "SQL", "AWS",
-    "UOG", "ID", "DB", "SSH", "MAC", "IP", "Plate", "Student", "Employee"
+    "ID", "DB", "SSH", "MAC", "IP", "Plate", "Student", "Employee",
+    "Python", "French", "North Pole"
+] + PUBLIC_FIGURES_AND_SAFE_TERMS
+
+# Additional Regex rules to append to REGEX_RULES
+
+ADDITIONAL_REGEX_RULES = [
+    # Explicitly detect UofG / UoG university affiliations
+    ("ORGANIZATION", "uofg_affiliation", r"\bU[oO][fF]?G\b", 0.85),
+
+    # Detect character-separated obfuscated strings (e.g., "I,a,m,,T,o,n,y...")
+    ("OBFUSCATED_PII", "char_separated_pii", r"(?:[a-zA-Z]{1,2}[,;|_-]+){4,}[a-zA-Z]{1,2}", 0.95),
 ]
