@@ -24,7 +24,7 @@ By keeping prompt processing and AI inference on the user's device, the project 
 | Development | Chrome extension, PII detection, and Ollama integration | Nov 7 ~ Nov 20 |
 | Testing | Detection accuracy and network verification | Nov 20 ~ Nov 28 |
 | Evaluation | Performance, response quality, and usability | Nov 29 ~ Dec 4 |
-| Finalization | methodology, implemetation details, evaluation metrics, limitations, DISCISSIONS, and future steps | Dec 5 ~ Dec 10|
+| Finalization | methodology, implemetation details, evaluation metrics, limitations, DISCUSSIONS, and future steps | Dec 5 ~ Dec 10|
 
 ## Key Features
 
