@@ -1,6 +1,6 @@
-fastapi
-uvicorn
-requests
-pydantic
-presidio-analyzer
-spacy
+fastapi==0.165.0
+uvicorn==0.54.0
+requests==2.34.2
+pydantic==2.14.4
+presidio-analyzer==2.2.366
+spacy==3.8.18

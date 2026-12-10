@@ -14,8 +14,7 @@ OLLAMA_URL = "http://localhost:11434/api/generate"
 # Regex-based PII rules: (entity_type, pattern_name, regex, confidence_score)
 REGEX_RULES = [
     # 1. Academic & Student Identifiers
-    ("STUDENT_ID", "student_id_labeled", r"(?i)(?:student\s*(?:id|no|number|#)|uog\s*id|id\s*#)\s*[:=]?\s*\d{7,9}\b", 0.92),
-    ("STUDENT_ID", "uog_7digit_id", r"\b[01]\d{6}\b", 0.75),
+    ("STUDENT_ID", "uog_7digit_id", r"\b[01]\d{6}\b", 0.78),
     ("ORGANIZATION", "uofg_affiliation", r"\bU[oO][fF]?G\b", 0.85),
 
     # 2. Canadian Government & Regional IDs
@@ -42,13 +41,32 @@ REGEX_RULES = [
     ("SOURCE_CODE", "func_sql_def", r"\b(?:def|function|class|SELECT\s+.+\s+FROM|INSERT\s+INTO|UPDATE\s+.+\s+SET)\b[^\n;]+", 0.80),
 
     # 6. Financial & HR Information
-    ("BANK_ACCOUNT", "routing_acct", r"(?i)(?:account|acct|transit|institution|routing)\s*(?:#|no|number)?\s*[:=]?\s*\d{3,17}\b", 0.85),
     ("CRYPTO_WALLET", "btc_eth", r"\b(?:0x[a-fA-F0-9]{40}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b", 0.90),
     ("EMPLOYEE_ID", "emp_id", r"(?i)(?:employee|emp|staff)\s*(?:id|no|number|#)?\s*[:=]?\s*[A-Z0-9-]{4,12}\b", 0.85),
 
-    # 7. Location & Regional Identifiers (Require preceding comma + space so prepositions like "on" are ignored)
-    ("LOCATION", "ca_province_code", r"(?<=,\s)\b(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)\b", 0.85),
+    # 7. Location & Regional Identifiers (Use fixed-width lookbehind to avoid Python regex errors)
+    ("LOCATION", "ca_province_code", r"(?<=,\s)\b(?:AB|BC|MB|NB|NL|NS|NT|NU|ON|PE|QC|SK|YT)\b", 0.88),
+    ("LOCATION", "ca_province_full", r"(?i)\b(?:Alberta|British\s+Columbia|Manitoba|New\s+Brunswick|Newfoundland\s+and\s+Labrador|Nova\s+Scotia|Northwest\s+Territories|Nunavut|Ontario|Prince\s+Edward\s+Island|Quebec|Québec|Saskatchewan|Yukon)\b", 0.88),
+    ("LOCATION", "street_address", r"\b(?:\d+\s+)?[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:Road|Rd|Street|St|Avenue|Ave|Boulevard|Blvd|Drive|Dr|Lane|Ln|Court|Ct|Crescent|Cres|Way)\b", 0.88),
 ]
+
+CONTEXT_REGEX_RULES = [
+    (
+        "STUDENT_ID",
+        "student_id_digits",
+        r"\b\d{4,20}\b",
+        0.53,
+        ["student", "uog", "guelph", "id"],
+    ),
+    (
+        "BANK_ACCOUNT",
+        "bank_acct_digits",
+        r"\b\d{5,17}\b",
+        0.52,
+        ["account", "acct", "transit", "institution", "routing", "bank"],
+    ),
+]
+
 
 # Keyword-based Medical & Health Info (PHI)
 MEDICAL_DENY_LIST = [
@@ -82,5 +100,6 @@ PUBLIC_FIGURES_AND_SAFE_TERMS = [
 
 ALLOW_LIST = [
     "SIN", "SSN", "API", "LLM", "AI", "PII", "OHIP", "SQL", "AWS",
-    "ID", "DB", "SSH", "MAC", "IP", "Plate", "Student", "Employee"
+    "ID", "DB", "SSH", "MAC", "IP", "Plate", "Student", "Employee",
+    "GPA", "gpa", "Gpa"
 ] + PUBLIC_FIGURES_AND_SAFE_TERMS

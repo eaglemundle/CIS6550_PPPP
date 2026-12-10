@@ -26,6 +26,7 @@ const API = "http://127.0.0.1:8000";
 
 // Application state
 let selectedModel = "llama3.2:3b";
+// let selectedModel = "qwen2.5:latest";
 
 let originalText = "";
 let maskedText = "";
@@ -200,12 +201,17 @@ elements.analyze.addEventListener("click", async () => {
         // Update PII risk summary
         const items = data.detected_items || [];
 
-        // Check that detected original PII values are absent from masked text
-        const remainingPII = Object.values(mappings).filter(value =>
-            typeof value === "string" &&
-            value.trim() &&
-            maskedText.includes(value)
-        );
+        // Check that detected original PII values are absent from masked text (using word boundaries)
+        const remainingPII = Object.values(mappings).filter(value => {
+            if (typeof value !== "string" || !value.trim()) return false;
+            const trimmed = value.trim();
+            // Skip single-character false-positive checks
+            if (trimmed.length <= 1) return false;
+
+            const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const boundaryRegex = new RegExp(`\\b${escaped}\\b`);
+            return boundaryRegex.test(maskedText);
+        });
 
         if (remainingPII.length > 0) {
             maskedText = "";

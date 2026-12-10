@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -8,6 +10,7 @@ from presidio_analyzer import (
     Pattern,
     EntityRecognizer,
     RecognizerResult,
+    RecognizerRegistry,
 )
 from presidio_analyzer.nlp_engine import NlpEngineProvider
 import requests
@@ -19,11 +22,18 @@ from pii_config import (
     DEFAULT_MODEL,
     SUPPORTED_MODELS,
     REGEX_RULES,
+    CONTEXT_REGEX_RULES,
     MEDICAL_DENY_LIST,
     MEDICAL_CONTEXT_WORDS,
     HIGH_RISK_ENTITIES,
     ALLOW_LIST,
 )
+
+# Hide harmless language-mismatch warnings from Presidio
+logging.getLogger("presidio-analyzer").setLevel(logging.ERROR)
+
+registry = RecognizerRegistry()
+registry.load_predefined_recognizers(languages=["en"])
 
 app = FastAPI(title="Local AI Privacy Protector API")
 
@@ -35,13 +45,52 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize Presidio with spaCy NLP engine
+# Initialize Presidio with spaCy NLP engine (English only to prevent language warnings)
+
 nlp_config = {
     "nlp_engine_name": "spacy",
     "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
+    "ner_model_configuration": {
+        "labels_to_ignore": [
+            "CARDINAL",
+            "ORDINAL",
+            "QUANTITY",
+            "MONEY",
+            "PERCENT",
+            "LANGUAGE",
+            "LAW",
+            "PRODUCT",
+            "EVENT",
+            "WORK_OF_ART",
+        ]
+    },
 }
+
 provider = NlpEngineProvider(nlp_configuration=nlp_config)
-analyzer = AnalyzerEngine(nlp_engine=provider.create_engine())
+
+registry = RecognizerRegistry()
+registry.load_predefined_recognizers(languages=["en"])
+
+for noisy_recognizer in [
+    "DateRecognizer", 
+    "UsDriverLicenseRecognizer", "UsPassportRecognizer", "MedicalLicenseRecognizer",
+    "CryptoRecognizer", "NhsRecognizer", "UkNinoRecognizer", "SgFinRecognizer",
+    "AuAbnRecognizer", "AuAcnRecognizer", "AuTfnRecognizer", "AuMedicareRecognizer",
+    "InPanRecognizer", "InAadhaarRecognizer", "InVehicleRegistrationRecognizer",
+    "InVoterRecognizer", "InPassportRecognizer"
+]:
+    try:
+        registry.remove_recognizer(noisy_recognizer)
+    except ValueError:
+        pass
+
+
+
+analyzer = AnalyzerEngine(
+    nlp_engine=provider.create_engine(),
+    registry=registry,
+    supported_languages=["en"],
+)
 
 # Dynamically load custom Regex rules from pii_config.py
 grouped_patterns: Dict[str, List[Pattern]] = {}
@@ -55,6 +104,16 @@ for entity_type, patterns in grouped_patterns.items():
         PatternRecognizer(supported_entity=entity_type, patterns=patterns)
     )
 
+# Dynamically load context-aware numeric rules from pii_config.py
+for entity_type, name, regex, score, context_words in CONTEXT_REGEX_RULES:
+    analyzer.registry.add_recognizer(
+        PatternRecognizer(
+            supported_entity=entity_type,
+            patterns=[Pattern(name=name, regex=regex, score=score)],
+            context=context_words,
+        )
+    )
+
 # Load Medical Deny-List recognizer
 analyzer.registry.add_recognizer(
     PatternRecognizer(
@@ -63,7 +122,6 @@ analyzer.registry.add_recognizer(
         context=MEDICAL_CONTEXT_WORDS,
     )
 )
-
 
 class ObfuscatedPIIRecognizer(EntityRecognizer):
     """Reconstructs delimiter-obfuscated text and maps detected NER entities back to original spans."""
@@ -194,10 +252,6 @@ class ObfuscatedPIIRecognizer(EntityRecognizer):
                         )
 
 
-        return results
-
-
-
 analyzer.registry.add_recognizer(ObfuscatedPIIRecognizer(nlp_engine=analyzer.nlp_engine))
 
 class MaskRequest(BaseModel):
@@ -256,9 +310,17 @@ def mask_prompt(request: MaskRequest):
     results = analyzer.analyze(
         text=text,
         language="en",
-        score_threshold=0.6,
+        score_threshold=0.75,
         allow_list=ALLOW_LIST,
     )
+
+    # Remove DATE_TIME false positives on plain account/student numbers
+    allow_set = {w.lower() for w in ALLOW_LIST}
+    results = [
+        r for r in results
+        if r.entity_type != "DATE_TIME"
+        and text[r.start:r.end].strip().lower() not in allow_set
+    ]
 
     # Sort by score and span length to resolve overlapping entities
     results = sorted(results, key=lambda x: (x.score, x.end - x.start), reverse=True)
